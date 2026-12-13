@@ -20,7 +20,7 @@ public class NetworkMenuUI : MonoBehaviour
 
         GUILayout.Space(8);
 
-        if (GUILayout.Button("Start Host (Part B)"))
+        if (GUILayout.Button("Start Host"))
         {
             ApplyTransportSettings();
             InstanceFinder.ServerManager.StartConnection();

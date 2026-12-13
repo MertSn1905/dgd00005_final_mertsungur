@@ -58,25 +58,15 @@ public class CoinCollectorNet : NetworkBehaviour
     public override void OnStartServer()
     {
         base.OnStartServer();
-        _playerColor.Value = (OwnerId % 2 == 0)
-            ? new Color(0.2f, 0.55f, 1f)
-            : new Color(0.2f, 0.85f, 0.4f);
+        float startX = (OwnerId % 2 == 0) ? -3f : 3f;
+        transform.position = new Vector3(startX, 0f, 0f);
+        _playerColor.Value = (OwnerId % 2 == 0) ? Color.cyan : Color.yellow;
     }
 
     private void OnPlayerColorChanged(Color prev, Color next, bool asServer)
     {
         if (_sr != null)
             _sr.color = next;
-    }
-
-    public override void OnOwnershipClient(NetworkConnection prevOwner)
-    {
-        base.OnOwnershipClient(prevOwner);
-        if (IsOwner)
-        {
-            float startX = OwnerId % 2 == 0 ? -3f : 3f;
-            transform.position = new Vector3(startX, 0f, 0f);
-        }
     }
 
     private void Update()
@@ -93,6 +83,7 @@ public class CoinCollectorNet : NetworkBehaviour
 
         float h = 0f;
         float v = 0f;
+
         if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) h -= 1f;
         if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) h += 1f;
         if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) v += 1f;
@@ -100,34 +91,42 @@ public class CoinCollectorNet : NetworkBehaviour
 
         Vector3 dir = new Vector3(h, v, 0f).normalized;
         if (dir.sqrMagnitude > 0.001f)
-            transform.position += dir * moveSpeed * Time.deltaTime;
+            MoveServerRpc(dir);
 
         if (Input.GetKeyDown(KeyCode.H))
             RequestFakeScoreCheatServerRpc(10);
 
-        // Sadece Host (sunucu tarafi) oyunu sifirlayabilir
         if (Input.GetKeyDown(KeyCode.R))
             RequestHostResetServerRpc(Owner);
     }
 
     [ServerRpc]
+    private void MoveServerRpc(Vector3 dir)
+    {
+        Vector3 normalizedDir = dir.normalized;
+        float clampedX = Mathf.Clamp(transform.position.x + normalizedDir.x * moveSpeed * Time.deltaTime, -arenaHalfX, arenaHalfX);
+        float clampedY = Mathf.Clamp(transform.position.y + normalizedDir.y * moveSpeed * Time.deltaTime, -arenaHalfY, arenaHalfY);
+        transform.position = new Vector3(clampedX, clampedY, 0f);
+    }
+
+    [ServerRpc]
     private void RequestFakeScoreCheatServerRpc(int requestedBonus)
     {
-        Debug.LogWarning($"[SERVER] Hile istegi reddedildi! ClientId: {OwnerId}, Bonus: +{requestedBonus}");
+        Debug.LogWarning($"[SERVER] Hile istegi reddedildi! ClientId: {OwnerId}, Istenen bonus: +{requestedBonus}");
         NotifyCheatRejectedTargetRpc(Owner, requestedBonus);
     }
 
     [TargetRpc]
     private void NotifyCheatRejectedTargetRpc(NetworkConnection conn, int requestedBonus)
     {
-        _localNotice = $"HILE REDDEDILDI! Sunucu +{requestedBonus} puan istegini geri cevirdi.";
+        _localNotice = $"HILE REDDEDILDI! Sunucu +{requestedBonus} puan istegini reddetti.";
         _noticeTimer = 4f;
     }
 
     [ServerRpc]
     private void RequestHostResetServerRpc(NetworkConnection sender)
     {
-        // Listen server'da host baglantisi genelde ClientId 0 olur; guest'ten gelen istek reddedilir
+        // Host baglantisi ClientId 0 olur; guest'ten gelen istek reddedilir
         if (sender.ClientId != 0)
         {
             DenyResetTargetRpc(sender);
@@ -180,7 +179,7 @@ public class CoinCollectorNet : NetworkBehaviour
 
         long rtt = InstanceFinder.TimeManager != null ? InstanceFinder.TimeManager.RoundTripTime : 0;
 
-        GUILayout.BeginArea(new Rect(15, 15, 420, 210), GUI.skin.box);
+        GUILayout.BeginArea(new Rect(15, 15, 420, 220), GUI.skin.box);
         GUILayout.Label($"Oyuncu ID: {OwnerId} | Skor: {_score.Value}/{winScore}");
         GUILayout.Label($"RTT (Ping): {rtt} ms");
         GUILayout.Label($"Durum: {_statusText.Value}");
