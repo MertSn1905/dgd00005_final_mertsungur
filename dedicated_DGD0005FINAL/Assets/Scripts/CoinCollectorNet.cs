@@ -14,18 +14,35 @@ public class CoinCollectorNet : NetworkBehaviour
 
     private readonly SyncVar<int> _score = new SyncVar<int>();
     private readonly SyncVar<string> _statusText = new SyncVar<string>("Oyun Hazir");
+    private readonly SyncVar<Color> _playerColor = new SyncVar<Color>(Color.white);
 
+    private SpriteRenderer _sr;
     private float _cheatMessageTimer;
     private string _localCheatNotice = "";
 
-    public override void OnOwnershipClient(NetworkConnection prevOwner)
+    private void Awake()
     {
-        base.OnOwnershipClient(prevOwner);
-        if (IsOwner)
-        {
-            float startX = OwnerId % 2 == 0 ? -3f : 3f;
-            transform.position = new Vector3(startX, 0f, 0f);
-        }
+        _sr = GetComponent<SpriteRenderer>();
+        _playerColor.OnChange += OnPlayerColorChanged;
+    }
+
+    private void OnDestroy()
+    {
+        _playerColor.OnChange -= OnPlayerColorChanged;
+    }
+
+    public override void OnStartServer()
+    {
+        base.OnStartServer();
+        float startX = (OwnerId % 2 == 0) ? -3f : 3f;
+        transform.position = new Vector3(startX, 0f, 0f);
+        _playerColor.Value = (OwnerId % 2 == 0) ? Color.cyan : Color.yellow;
+    }
+
+    private void OnPlayerColorChanged(Color prev, Color next, bool asServer)
+    {
+        if (_sr != null)
+            _sr.color = next;
     }
 
     private void Update()
@@ -51,13 +68,22 @@ public class CoinCollectorNet : NetworkBehaviour
         Vector3 dir = new Vector3(h, v, 0f).normalized;
         if (dir.sqrMagnitude > 0.001f)
         {
-            transform.position += dir * moveSpeed * Time.deltaTime;
+            MoveServerRpc(dir);
         }
 
         if (Input.GetKeyDown(KeyCode.H))
         {
             RequestFakeScoreCheatServerRpc(10);
         }
+    }
+
+    [ServerRpc]
+    private void MoveServerRpc(Vector3 dir)
+    {
+        Vector3 normalizedDir = dir.normalized;
+        float clampedX = Mathf.Clamp(transform.position.x + normalizedDir.x * moveSpeed * Time.deltaTime, -arenaHalfX, arenaHalfX);
+        float clampedY = Mathf.Clamp(transform.position.y + normalizedDir.y * moveSpeed * Time.deltaTime, -arenaHalfY, arenaHalfY);
+        transform.position = new Vector3(clampedX, clampedY, 0f);
     }
 
     [ServerRpc]
@@ -116,32 +142,5 @@ public class CoinCollectorNet : NetworkBehaviour
             GUILayout.Label(_localCheatNotice);
 
         GUILayout.EndArea();
-    }
-    private readonly SyncVar<Color> _playerColor = new SyncVar<Color>(Color.white);
-    private SpriteRenderer _sr;
-
-    private void Awake()
-    {
-        _sr = GetComponent<SpriteRenderer>();
-        _playerColor.OnChange += OnPlayerColorChanged;
-    }
-
-    private void OnDestroy()
-    {
-        _playerColor.OnChange -= OnPlayerColorChanged;
-    }
-
-    public override void OnStartServer()
-    {
-        base.OnStartServer();
-        float startX = (OwnerId % 2 == 0) ? -3f : 3f;
-        transform.position = new Vector3(startX, 0f, 0f);
-        _playerColor.Value = (OwnerId % 2 == 0) ? Color.cyan : Color.yellow;
-    }
-
-    private void OnPlayerColorChanged(Color prev, Color next, bool asServer)
-    {
-        if (_sr != null)
-            _sr.color = next;
     }
 }
