@@ -117,4 +117,31 @@ public class CoinCollectorNet : NetworkBehaviour
 
         GUILayout.EndArea();
     }
+    private readonly SyncVar<Color> _playerColor = new SyncVar<Color>(Color.white);
+    private SpriteRenderer _sr;
+
+    private void Awake()
+    {
+        _sr = GetComponent<SpriteRenderer>();
+        _playerColor.OnChange += OnPlayerColorChanged;
+    }
+
+    private void OnDestroy()
+    {
+        _playerColor.OnChange -= OnPlayerColorChanged;
+    }
+
+    public override void OnStartServer()
+    {
+        base.OnStartServer();
+        float startX = (OwnerId % 2 == 0) ? -3f : 3f;
+        transform.position = new Vector3(startX, 0f, 0f);
+        _playerColor.Value = (OwnerId % 2 == 0) ? Color.cyan : Color.yellow;
+    }
+
+    private void OnPlayerColorChanged(Color prev, Color next, bool asServer)
+    {
+        if (_sr != null)
+            _sr.color = next;
+    }
 }
